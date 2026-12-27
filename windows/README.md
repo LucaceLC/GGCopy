@@ -44,6 +44,23 @@ Windows users expect Ctrl-based combos, so the Win-key combos from macOS are map
 
 All hotkeys are configurable in Settings.
 
+## Install (per-user, no admin)
+
+```powershell
+cd windows
+powershell -ExecutionPolicy Bypass -File build.ps1 -Publish   # produce publish\win-x64\GGCopy.exe
+powershell -ExecutionPolicy Bypass -File install.ps1              # copy to %LOCALAPPDATA%\Programs\GGCopy
+```
+
+install.ps1 creates the **desktop shortcut**, a Start Menu entry, registers **launch at login**,
+adds an Add/Remove Programs entry, and starts the app.
+
+Uninstall:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
+```
+
 ## Build
 
 Requirements: **.NET 8 SDK** (Windows), no other dependencies.
@@ -119,10 +136,10 @@ windows/
 
 ## Diagnostics
 
-`powershell
+```powershell
 # OCR probe: renders a bilingual sample and prints raw + tidied recognition
 dotnet run --project windows\tools\OcrProbe -- sample.png
-` 
+```
 
 ## Logs / data
 
