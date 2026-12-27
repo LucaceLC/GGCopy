@@ -41,8 +41,39 @@ open -a /Applications/GGCopy.app --args --self-test-pin   # 无权限依赖的�
 open -a /Applications/GGCopy.app                   # 正常启动
 ```
 
+## Windows 端（已完成）
+
+- **代码路径**：`windows/`（.NET 8 / WinForms / GDI+，无第三方依赖）
+- **核心结构**（与 macOS 一一对应）：
+  - `GGCopy.Core/`：`Selection.cs`、`Annotation.cs`、`Hotkey.cs`、`Settings.cs`、`HistoryStore.cs`、`GGLog.cs`（纯逻辑，可单测）
+  - `GGCopy.WinForms/`：`GGCopyContext.cs`（对应 AppDelegate）、`OverlayForm.cs`+`OverlayViews.cs`（覆盖层）、`CaptureToolbar.cs`+`ToolPropertyBar.cs`（工具栏）、`PinnedImageForm.cs`+`PinContent.cs`+`PinEditToolbar.cs`（贴图与编辑器）、`AnnotationRenderer.cs`、`OcrEngine.cs`、`HistoryForm.cs`、`SettingsForm.cs`、`ScreenCapturer.cs`、`GlobalHotkeys.cs`
+  - `GGCopy.Tests/`：17 项 xUnit（对应 mac 14 项 + 新增 HistoryStore/Palette）
+- **平台替换**：ScreenCaptureKit → GDI `BitBlt`+DIB（PerMonitorV2 物理像素）；Carbon 热键 → `RegisterHotKey`；Vision OCR → `Windows.Media.Ocr`（离线中英）；`NSWindow` 贴图 → 无边框置顶 `Form`
+- **默认快捷键**：Windows 用 Ctrl 替代 mac 的 ⌘：`Ctrl+Shift+A` 截图 / `Ctrl+Shift+P` 贴图 / `Ctrl+Shift+H` 透明度 / `Ctrl+Shift+S` 快速保存；空格编辑贴图、Esc 取消/关闭、`1-9` 选工具
+- **配置兼容**：`%APPDATA%\GGCopy\settings.json` 与 mac 的 `settings.json` **schema 完全一致**（camelCase、`cmd/alt/ctrl/shift`、`hotkeySchema` 迁移），可直接互相拷贝
+- **日志**：`%LOCALAPPDATA%\GGCopy\ggcopy.log`
+
+### 构建 / 发布命令
+
+```
+cd windows
+powershell -ExecutionPolicy Bypass -File build.ps1              # 测试 + Release 构建
+powershell -ExecutionPolicy Bypass -File build.ps1 -Publish     # 自包含单文件 -> publish\win-x64\GGCopy.exe（~69MB，免装运行时）
+powershell -ExecutionPolicy Bypass -File build.ps1 -Publish -FDD # 框架依赖 -> publish\win-x64-fd\GGCopy.exe（~25MB，需 .NET 8 Desktop Runtime）
+```
+
+### Windows 端关键约束（踩坑记录）
+
+1. **贴图编辑器禁止子窗口**（与 mac 同理）：工具栏是 `PinnedImageForm` 内的 `Control`，编辑时窗口向下扩大，完成/取消恢复 `preEditBounds`。全流程（空格→绘制→完成/取消）已验证零崩溃。
+2. **右键取消必须在 `OnMouseDown` 处理**，不能用 `OnMouseClick`：WinForms 可能在 Form 已销毁后仍派发 Click → `ObjectDisposedException`。
+3. **`SizeLabel` 用 `TextRenderer.MeasureText`**，不要 `CreateGraphics()`（控件销毁后抛异常）。
+4. **托盘图标用嵌入 `.ico` 资源**（`GetManifestResourceStream`），不要 `Icon.FromHandle(bmp.GetHicon())`——源 bitmap 释放后句柄悬空导致 0xC0000005。
+5. **PerMonitorV2 + 物理像素**：覆盖层尺寸 = 虚拟屏幕物理像素，选区→裁剪→导出 1:1 无缩放模糊。
+6. **OCR 中文空格清理**：`Windows.Media.Ocr` 会在每个 CJK 字符间插空格，`TidyLine` 去除 CJK 之间的空格但保留英文词间距。
+7. **`ImageFormat` 命名冲突**：`GGCopy.Core.ImageFormat`（PNG/JPEG/HEIC）与 `System.Drawing.Imaging.ImageFormat` 同名，UI 层用别名 `DrawingImageFormat` 或完全限定名区分。
+
 ## 关键约束与待办
 
 1. **签名策略**：`scripts/build-app.sh` 使用 `-r='designated => identifier "cn.yoususu.ggcopy"'`，重编安装不会丢失已授的「屏幕录制」TCC 权限。
 2. **禁止子窗口工具栏**：贴图编辑栏必须嵌入 `PinnedImageWindow` 同一窗口内，不要改回独立 child `NSWindow`（会触发 AppKit teardown `SIGSEGV`）。
-3. **后续可做**：Windows 端实现、GitHub 建仓并发布 Release（对照开源集市入驻规则需公开仓库 + 平台后缀安装包 + LICENSE）、补 `AppIcon.icns`、按需把 16 色色块微调为竖排 2 列×8 行或继续打磨视觉。
+3. **后续可做**：GitHub 建仓并发布 Release（Windows 端已完成，见 "windows/README.md"）（对照开源集市入驻规则需公开仓库 + 平台后缀安装包 + LICENSE）、补 `AppIcon.icns`、按需把 16 色色块微调为竖排 2 列×8 行或继续打磨视觉。

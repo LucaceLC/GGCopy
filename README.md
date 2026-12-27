@@ -52,6 +52,16 @@ bash scripts/install.sh   # 构建 + 签名 + 安装到 /Applications
 
 快捷键可在 GGCopy 设置中自定义。
 
+## Windows 版
+
+Windows 端已实现,功能与 macOS 对齐(截图 / 9 种标注 / 贴图 / 原地编辑 / 贴图历史浏览 / 离线 OCR / 历史记录 / 设置 / 托盘),纯 .NET 8 WinForms + GDI+,无第三方依赖。
+
+详见 [`windows/README.md`](windows/README.md)。
+
+```powershell
+cd windows
+powershell -ExecutionPolicy Bypass -File build.ps1 -Publish   # -> publish\win-x64\GGCopy.exe(自包含单文件)
+```
 ## 开发
 
 ```bash
@@ -67,7 +77,7 @@ bash scripts/build-app.sh      # 打包 .app
 - [ ] README 截图与 GIF 演示
 - [ ] AppIcon
 - [ ] GitHub Actions CI
-- [ ] Windows 端
+- [x] Windows 端 → [windows/README.md](windows/README.md)（.NET 8 / WinForms，功能与 mac 对齐）
 
 ## License
 

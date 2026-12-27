@@ -4,3 +4,11 @@ DerivedData/
 *.xcodeproj
 .DS_Store
 *.log
+
+# .NET / Windows build outputs
+windows/**/bin/
+windows/**/obj/
+publish/
+*.user
+*.suo
+.vs/
