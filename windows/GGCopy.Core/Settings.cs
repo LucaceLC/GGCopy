@@ -71,7 +71,7 @@ public sealed class AppSettings
     /// <summary>Bumped when default hotkeys change so existing installs migrate automatically.
     /// Null when the key is absent from an older settings file (mirrors Swift decodeIfPresent).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? HotkeySchema { get; set; } = 2;
+    public int? HotkeySchema { get; set; } = 3;
 
     public AppSettings()
     {
@@ -143,6 +143,27 @@ public sealed class AppSettings
                 }
                 settings.HotkeySchema = 2;
                 if (changed) settings.Save(path);
+            }
+            // Schema 3: Windows defaults moved from Ctrl+Shift+A/P to Snipaste-style F1/F3.
+            // Only entries still holding the OLD default are migrated; user-customised bindings are kept.
+            if ((settings.HotkeySchema ?? 0) < 3)
+            {
+                var previousDefaults = new Dictionary<HotkeyAction, Hotkey>
+                {
+                    [HotkeyAction.StartCapture] = new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "a"),
+                    [HotkeyAction.PasteImage] = new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "p"),
+                };
+                var migrated = false;
+                foreach (var (action, oldDefault) in previousDefaults)
+                {
+                    if (settings.Hotkeys.TryGetValue(action, out var cur) && cur.Equals(oldDefault))
+                    {
+                        settings.Hotkeys[action] = action.DefaultHotkey();
+                        migrated = true;
+                    }
+                }
+                settings.HotkeySchema = 3;
+                if (migrated) settings.Save(path);
             }
             return settings;
         }

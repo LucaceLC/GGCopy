@@ -79,8 +79,8 @@ internal sealed class GGCopyContext : ApplicationContext
     private void RebuildMenu()
     {
         if (_tray == null) return;
-        var capture = _settings.Hotkeys.GetValueOrDefault(HotkeyAction.StartCapture)?.Display ?? "Ctrl+Shift+A";
-        var pin = _settings.Hotkeys.GetValueOrDefault(HotkeyAction.PasteImage)?.Display ?? "Ctrl+Shift+P";
+        var capture = _settings.Hotkeys.GetValueOrDefault(HotkeyAction.StartCapture)?.Display ?? "F1";
+        var pin = _settings.Hotkeys.GetValueOrDefault(HotkeyAction.PasteImage)?.Display ?? "F3";
         var save = _settings.Hotkeys.GetValueOrDefault(HotkeyAction.QuickSave)?.Display ?? "Ctrl+Shift+S";
         var menu = new ContextMenuStrip();
         menu.Items.Add($"截图  {capture}", null, (_, _) => StartCapture());

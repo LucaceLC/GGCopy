@@ -119,16 +119,17 @@ public enum HotkeyAction
 public static class HotkeyActionExtensions
 {
     /// <summary>
-    /// Defaults avoid bare function keys. Windows users expect Ctrl-based combos, so the Win-key
-    /// combos from macOS are mapped to Ctrl here (Alt+Shift+X is also a safe fallback).
+    /// Windows defaults follow the Snipaste convention: F1 to capture, F3 to pin.
+    /// The other actions use Ctrl+Shift combos so they never collide with F-keys that
+    /// laptops remap to volume/brightness (fn+F1 is handled by the OS, not us).
     /// </summary>
     public static Hotkey DefaultHotkey(this HotkeyAction action) => action switch
     {
-        HotkeyAction.StartCapture => new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "a"),
-        HotkeyAction.PasteImage => new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "p"),
+        HotkeyAction.StartCapture => new Hotkey(null, "f1"),
+        HotkeyAction.PasteImage => new Hotkey(null, "f3"),
         HotkeyAction.ToggleColors => new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "h"),
         HotkeyAction.QuickSave => new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "s"),
-        _ => new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "a"),
+        _ => new Hotkey(null, "f1"),
     };
 
     public static string Label(this HotkeyAction action) => action switch

@@ -25,12 +25,12 @@ matching the macOS feature set 1:1.
 
 ## Default hotkeys
 
-Windows users expect Ctrl-based combos, so the Win-key combos from macOS are mapped to Ctrl:
+Windows defaults follow the Snipaste convention (F1 / F3); the remaining actions use Ctrl+Shift combos:
 
 | Action | Default | Note |
 |---|---|---|
-| 截图 Capture | `Ctrl+Shift+A` | |
-| 贴图 Pin | `Ctrl+Shift+P` | clipboard image or last capture |
+| 截图 Capture | `F1` | Snipaste-style |
+| 贴图 Pin | `F3` | clipboard image or last capture; Snipaste-style |
 | 显隐贴图透明度 Toggle pin opacity | `Ctrl+Shift+H` | all pins 100% ↔ 30% |
 | 快速保存 Quick save | `Ctrl+Shift+S` | last capture → save dialog |
 | 进入/完成贴图编辑 | `Space` | toolbar embedded below the pin |

@@ -80,11 +80,16 @@ public class HotkeyTests
     }
 
     [Fact]
-    public void DefaultHotkeysNeedNoFn()
+    public void DefaultHotkeysFollowSnipasteConvention()
     {
-        foreach (var action in Enum.GetValues<HotkeyAction>())
-            Assert.False(action.DefaultHotkey().IsFunctionKey, $"{action} default should not be a bare function key");
-        Assert.Equal(new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "a"), HotkeyAction.StartCapture.DefaultHotkey());
+        // Windows defaults: F1 = capture, F3 = pin (Snipaste-style).
+        Assert.Equal(new Hotkey(null, "f1"), HotkeyAction.StartCapture.DefaultHotkey());
+        Assert.Equal(new Hotkey(null, "f3"), HotkeyAction.PasteImage.DefaultHotkey());
+        Assert.Equal(new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "h"), HotkeyAction.ToggleColors.DefaultHotkey());
+        Assert.Equal(new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "s"), HotkeyAction.QuickSave.DefaultHotkey());
+        // F1/F3 are bare function keys (no modifiers) on purpose.
+        Assert.True(HotkeyAction.StartCapture.DefaultHotkey().IsFunctionKey);
+        Assert.True(HotkeyAction.PasteImage.DefaultHotkey().IsFunctionKey);
     }
 }
 
@@ -169,13 +174,13 @@ public class SettingsMigrationTests
             var settings = AppSettings.Load(path);
             Assert.Equal(HotkeyAction.StartCapture.DefaultHotkey(), settings.Hotkeys[HotkeyAction.StartCapture]);
             Assert.Equal(HotkeyAction.PasteImage.DefaultHotkey(), settings.Hotkeys[HotkeyAction.PasteImage]);
-            Assert.Equal(2, settings.HotkeySchema);
+            Assert.Equal(3, settings.HotkeySchema);
             // user-customised bindings must be left alone
             Assert.Equal(new Hotkey(new[] { HotkeyModifier.Command, HotkeyModifier.Control }, "s"), settings.Hotkeys[HotkeyAction.QuickSave]);
             // and the file must be rewritten so the migration is persistent
             var rewritten = AppSettings.Load(path);
-            Assert.Equal("a", rewritten.Hotkeys[HotkeyAction.StartCapture].Key);
-            Assert.Equal(2, rewritten.HotkeySchema);
+            Assert.Equal("f1", rewritten.Hotkeys[HotkeyAction.StartCapture].Key);
+            Assert.Equal(3, rewritten.HotkeySchema);
         }
         finally { if (File.Exists(path)) File.Delete(path); }
     }
@@ -235,4 +240,26 @@ public class PaletteTests
         Assert.Equal(0x3B / 255.0, c.G, 6);
         Assert.Equal(0x30 / 255.0, c.B, 6);
     }
-}
+
+    [Fact]
+    public void Schema2CtrlShiftDefaultsMigrateToF1F3()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"ggcopy-schema2-{Guid.NewGuid():N}.json");
+        var schema2 = """
+        {"hotkeys":{"startCapture":{"key":"a","modifiers":["ctrl","shift"]},"pasteImage":{"key":"p","modifiers":["ctrl","shift"]},"toggleColors":{"key":"h","modifiers":["ctrl","shift"]},"quickSave":{"key":"x","modifiers":["ctrl","alt"]}},"hotkeySchema":2}
+        """;
+        try
+        {
+            File.WriteAllText(path, schema2);
+            var s = AppSettings.Load(path);
+            // Old Ctrl+Shift defaults migrate to F1/F3
+            Assert.Equal(new Hotkey(null, "f1"), s.Hotkeys[HotkeyAction.StartCapture]);
+            Assert.Equal(new Hotkey(null, "f3"), s.Hotkeys[HotkeyAction.PasteImage]);
+            // toggleColors was also an old default (Ctrl+Shift+H) and stays Ctrl+Shift+H
+            Assert.Equal(new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Shift }, "h"), s.Hotkeys[HotkeyAction.ToggleColors]);
+            // user-customised quickSave (Ctrl+Alt+X) must be untouched
+            Assert.Equal(new Hotkey(new[] { HotkeyModifier.Control, HotkeyModifier.Option }, "x"), s.Hotkeys[HotkeyAction.QuickSave]);
+            Assert.Equal(3, s.HotkeySchema);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }}

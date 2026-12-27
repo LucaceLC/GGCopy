@@ -49,7 +49,7 @@ open -a /Applications/GGCopy.app                   # 正常启动
   - `GGCopy.WinForms/`：`GGCopyContext.cs`（对应 AppDelegate）、`OverlayForm.cs`+`OverlayViews.cs`（覆盖层）、`CaptureToolbar.cs`+`ToolPropertyBar.cs`（工具栏）、`PinnedImageForm.cs`+`PinContent.cs`+`PinEditToolbar.cs`（贴图与编辑器）、`AnnotationRenderer.cs`、`OcrEngine.cs`、`HistoryForm.cs`、`SettingsForm.cs`、`ScreenCapturer.cs`、`GlobalHotkeys.cs`
   - `GGCopy.Tests/`：17 项 xUnit（对应 mac 14 项 + 新增 HistoryStore/Palette）
 - **平台替换**：ScreenCaptureKit → GDI `BitBlt`+DIB（PerMonitorV2 物理像素）；Carbon 热键 → `RegisterHotKey`；Vision OCR → `Windows.Media.Ocr`（离线中英）；`NSWindow` 贴图 → 无边框置顶 `Form`
-- **默认快捷键**：Windows 用 Ctrl 替代 mac 的 ⌘：`Ctrl+Shift+A` 截图 / `Ctrl+Shift+P` 贴图 / `Ctrl+Shift+H` 透明度 / `Ctrl+Shift+S` 快速保存；空格编辑贴图、Esc 取消/关闭、`1-9` 选工具
+- **默认快捷键**（Snipaste 惯例）：`F1` 截图 / `F3` 贴图 / `Ctrl+Shift+H` 透明度 / `Ctrl+Shift+S` 快速保存；空格编辑贴图、Esc 取消/关闭、`1-9` 选工具。旧版 `Ctrl+Shift+A/P` 通过 `hotkeySchema` 2→3 自动迁移
 - **配置兼容**：`%APPDATA%\GGCopy\settings.json` 与 mac 的 `settings.json` **schema 完全一致**（camelCase、`cmd/alt/ctrl/shift`、`hotkeySchema` 迁移），可直接互相拷贝
 - **日志**：`%LOCALAPPDATA%\GGCopy\ggcopy.log`
 

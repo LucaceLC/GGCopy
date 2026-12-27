@@ -49,7 +49,7 @@ foreach ($dir in @($desktop, $startMenu)) {
     $lnk.TargetPath = $exe
     $lnk.WorkingDirectory = $installDir
     $lnk.IconLocation = "$exe,0"
-    $lnk.Description = "GGCopy - 截图与贴图工具 (Ctrl+Shift+A 截图)"
+    $lnk.Description = "GGCopy - 截图与贴图工具 (F1 截图)"
     $lnk.Save()
 }
 
