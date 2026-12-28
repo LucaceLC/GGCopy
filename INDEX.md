@@ -47,20 +47,25 @@ open -a /Applications/GGCopy.app                   # 正常启动
 - **核心结构**（与 macOS 一一对应）：
   - `GGCopy.Core/`：`Selection.cs`、`Annotation.cs`、`Hotkey.cs`、`Settings.cs`、`HistoryStore.cs`、`GGLog.cs`（纯逻辑，可单测）
   - `GGCopy.WinForms/`：`GGCopyContext.cs`（对应 AppDelegate）、`OverlayForm.cs`+`OverlayViews.cs`（覆盖层）、`CaptureToolbar.cs`+`ToolPropertyBar.cs`（工具栏）、`PinnedImageForm.cs`+`PinContent.cs`+`PinEditToolbar.cs`（贴图与编辑器）、`AnnotationRenderer.cs`、`OcrEngine.cs`、`HistoryForm.cs`、`SettingsForm.cs`、`ScreenCapturer.cs`、`GlobalHotkeys.cs`
-  - `GGCopy.Tests/`：17 项 xUnit（对应 mac 14 项 + 新增 HistoryStore/Palette）
+  - `GGCopy.Tests/`：18 项 xUnit（对应 mac 14 项 + 新增 HistoryStore/Palette/快捷键迁移）
 - **平台替换**：ScreenCaptureKit → GDI `BitBlt`+DIB（PerMonitorV2 物理像素）；Carbon 热键 → `RegisterHotKey`；Vision OCR → `Windows.Media.Ocr`（离线中英）；`NSWindow` 贴图 → 无边框置顶 `Form`
 - **默认快捷键**（Snipaste 惯例）：`F1` 截图 / `F3` 贴图 / `Ctrl+Shift+H` 透明度 / `Ctrl+Shift+S` 快速保存；空格编辑贴图、Esc 取消/关闭、`1-9` 选工具。旧版 `Ctrl+Shift+A/P` 通过 `hotkeySchema` 2→3 自动迁移
 - **配置兼容**：`%APPDATA%\GGCopy\settings.json` 与 mac 的 `settings.json` **schema 完全一致**（camelCase、`cmd/alt/ctrl/shift`、`hotkeySchema` 迁移），可直接互相拷贝
 - **日志**：`%LOCALAPPDATA%\GGCopy\ggcopy.log`
 
-### 构建 / 发布命令
+### 构建 / 发布 / 安装命令
 
 ```
 cd windows
 powershell -ExecutionPolicy Bypass -File build.ps1              # 测试 + Release 构建
 powershell -ExecutionPolicy Bypass -File build.ps1 -Publish     # 自包含单文件 -> publish\win-x64\GGCopy.exe（~69MB，免装运行时）
 powershell -ExecutionPolicy Bypass -File build.ps1 -Publish -FDD # 框架依赖 -> publish\win-x64-fd\GGCopy.exe（~25MB，需 .NET 8 Desktop Runtime）
+powershell -ExecutionPolicy Bypass -File install.ps1            # 安装 + 桌面/开始菜单快捷方式 + 开机自启
+powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall # 卸载（保留 %APPDATA%\GGCopy 配置与历史）
 ```
+
+**已安装位置**：`%LOCALAPPDATA%\Programs\GGCopy\GGCopy.exe`
+（当前用户级安装，**不需要管理员**；换 Windows 账户需重跑一次 `install.ps1`）
 
 ### Windows 端关键约束（踩坑记录）
 
@@ -71,9 +76,47 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Publish -FDD # 框架依赖 
 5. **PerMonitorV2 + 物理像素**：覆盖层尺寸 = 虚拟屏幕物理像素，选区→裁剪→导出 1:1 无缩放模糊。
 6. **OCR 中文空格清理**：`Windows.Media.Ocr` 会在每个 CJK 字符间插空格，`TidyLine` 去除 CJK 之间的空格但保留英文词间距。
 7. **`ImageFormat` 命名冲突**：`GGCopy.Core.ImageFormat`（PNG/JPEG/HEIC）与 `System.Drawing.Imaging.ImageFormat` 同名，UI 层用别名 `DrawingImageFormat` 或完全限定名区分。
+8. **属性栏必须复用，不能只 Hide**：旧代码 `ShowPropBar` 只 `_propBar?.Hide()` 就 `new` 一个新的，每切一次工具泄漏一个控件，累积后布局递归 → **栈溢出 `0xC00000FD`**（用户实测「按住 F1 一段时间后崩溃」的根因）。现在同工具复用，不同工具先 `Dispose` 再建。
+9. **布局要防重入**：`Bounds` 赋值会触发 `SizeChanged/LocationChanged`，可能走回布局函数。`LayoutChrome`/`LayoutPropBar` 用 `_inLayout` 标志 + 「值变了才赋值」双重保护。
+10. **`Region` 是 GDI 句柄**：原来每次 `Paint` 都 `new Region(...)` 画暗区，拖拽时每帧泄漏一个句柄。实测 20 次截图 GDI 从 14 → 126，配额耗尽即崩。已改成填四个矩形。
+11. **前景焦点要抢**：后台进程 `SetForegroundWindow` 会被系统拒绝，覆盖层收不到 Enter/Esc/方向键。`Foreground.Force` 用 `AttachThreadInput` 附着到前台线程输入队列后再切换。
+12. **第二次启动要激活已有实例**：用命名 `EventWaitHandle`（`InstanceSignaler`，跨安装路径有效）通知首个实例打开设置，而不是静默退出——保证托盘永远只有一个图标。`CreateTray` 另有一次性别保护。
+13. **`ToolTip` 也会泄漏原生窗口**：不要在 `OnMouseMove` 里 `new ToolTip`，复用并在 `Dispose(bool)` 里释放。
+14. **贴图图标是纯黑**：`ToolIcons.DrawPin` 用 `RGB(24,24,24)`（对应 mac 的 `pin` SF Symbol），实测三通道相等、无偏色。
+
+### Windows 端已验证清单（真实运行，非仅编译）
+
+- 30 次「截图→选区→Esc」循环：零未处理异常
+- 3000 次高速鼠标移动：零未处理异常
+- 按住 F1 十秒（系统自动重复触发热键）：零未处理异常
+- 27 次连续切换 9 种工具（属性栏反复创建/销毁）：零未处理异常
+- 连续启动 4 次：进程数恒为 1，托盘恒为 1 个图标，每次均激活已有实例
+- F1 截图 → Enter：剪贴板拿到像素精确图片（实测 1526×697 / 600×400）
+- F3 贴图 → 空格进入编辑 → 绘制 → 空格完成烘焙：零崩溃（mac 上这是 SIGSEGV 高危路径）
+- OCR：中英文均识别，CJK 空格清理生效（`测 试` → `测试`）
+- 贴图图标墨色 RGB(26,26,26)，三通道相等
+
+### Windows 端数据位置
+
+| 内容 | 路径 |
+|---|---|
+| 日志 | `%LOCALAPPDATA%\GGCopy\ggcopy.log` |
+| 设置 | `%APPDATA%\GGCopy\settings.json`（与 mac schema 一致） |
+| 历史 | `%APPDATA%\GGCopy\History\*.png` + `history.json` |
+| 安装 | `%LOCALAPPDATA%\Programs\GGCopy\GGCopy.exe` |
+| 桌面快捷方式 | `%USERPROFILE%\Desktop\GGCopy.lnk` |
+
+### Windows 端回归命令
+
+```powershell
+cd windows
+powershell -ExecutionPolicy Bypass -File build.ps1              # 18 项单测 + Release 构建
+dotnet run --project windows\tools\OcrProbe -- sample.png     # OCR 探针（原始 vs 清理后）
+dotnet run --project windows\tools\IconQa -- ggcopy.ico qa.png # 图标 QA（各尺寸 + 墨色校验）
+```
 
 ## 关键约束与待办
 
 1. **签名策略**：`scripts/build-app.sh` 使用 `-r='designated => identifier "cn.yoususu.ggcopy"'`，重编安装不会丢失已授的「屏幕录制」TCC 权限。
 2. **禁止子窗口工具栏**：贴图编辑栏必须嵌入 `PinnedImageWindow` 同一窗口内，不要改回独立 child `NSWindow`（会触发 AppKit teardown `SIGSEGV`）。
-3. **后续可做**：GitHub 建仓并发布 Release（Windows 端已完成，见 "windows/README.md"）（对照开源集市入驻规则需公开仓库 + 平台后缀安装包 + LICENSE）、补 `AppIcon.icns`、按需把 16 色色块微调为竖排 2 列×8 行或继续打磨视觉。
+3. **后续可做**：GitHub 发布 Release（对照开源集市入驻规则需公开仓库 + 平台后缀安装包 + LICENSE，Windows 包用 `publish\win-x64\GGCopy.exe`）、补 mac 的 `AppIcon.icns`、按需把 16 色色块微调为竖排 2 列×8 行或继续打磨视觉。

@@ -110,7 +110,7 @@ windows/
 │   ├── ClipboardService.cs    # image/text clipboard, PNG/JPEG encode, save dialog
 │   ├── Native.cs / MessageWindow.cs  # Win32 declarations
 │   └── ggcopy.ico             # generated multi-size icon (embedded resource)
-├── GGCopy.Tests/          # 17 xUnit tests ported from Tests/GGCopyCoreTests
+├── GGCopy.Tests/          # 18 xUnit tests ported from Tests/GGCopyCoreTests
 ├── tools/                 # IconGen (build-time icon generator), OcrProbe (OCR diagnostic)
 └── build.ps1
 ```
@@ -133,6 +133,20 @@ windows/
    spaces that sit between two CJK characters while leaving Latin word spacing intact.
 7. **Settings JSON is byte-compatible with macOS** (camelCase keys, `"cmd"/"alt"/"ctrl"/"shift"`
    modifier names, `hotkeySchema` migration). A `settings.json` copied from a Mac loads unchanged.
+
+8. **No layout re-entrancy.** Assigning `Bounds` raises `SizeChanged`/`LocationChanged`, which can
+   walk back into the layout pass. `LayoutChrome`/`LayoutPropBar` guard with a flag and only
+   assign when the rectangle actually changed. Combined with the reused property bar this fixed a
+   `0xC00000FD` stack overflow triggered by switching tools repeatedly.
+9. **`Region` owns a GDI handle.** Painting the dim mask with a new `Region` per frame leaked one
+   handle per frame (measured 14 -> 126 GDI objects over 20 captures). Now four rectangles.
+10. **Reuse `ToolTip`s.** Building one per `MouseMove` leaked a native window each time.
+11. **Force foreground for the overlay.** A background process cannot take the foreground, so the
+    overlay missed Enter/Esc/arrows. `Foreground.Force` attaches to the foreground thread's input
+    queue via `AttachThreadInput` before switching.
+12. **Exactly one tray icon.** A second launch signals the running instance through a named
+    `EventWaitHandle` (works across different install paths) and opens Settings instead of
+    silently exiting; `CreateTray` also has a one-shot guard.
 
 ## Diagnostics
 
