@@ -38,10 +38,19 @@ internal sealed class PinContent : Control
         Size = image.Size;
     }
 
+    private bool _disposedImage;
     public Bitmap Image
     {
         get => _image;
-        set { _image = value; Invalidate(); }
+        set { if (!_disposedImage && !ReferenceEquals(_image, value)) _image?.Dispose(); _disposedImage = false; _image = value; Invalidate(); }
+    }
+
+    /// <summary>Release the bitmap when the pin closes (called by PinnedImageForm).</summary>
+    public void DisposeImage()
+    {
+        if (_disposedImage) return;
+        _disposedImage = true;
+        _image.Dispose();
     }
 
     public bool Editing => _editing;

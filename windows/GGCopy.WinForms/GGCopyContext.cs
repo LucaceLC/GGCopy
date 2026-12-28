@@ -14,6 +14,7 @@ internal sealed class GGCopyContext : ApplicationContext
     private readonly HistoryStore _history;
     private readonly GlobalHotkeys _hotkeys;
     private NotifyIcon? _tray;
+    private static int _trayCreated;   // hard guard: only one tray icon per process, ever
     private OverlayForm? _overlay;
     private readonly List<PinnedImageForm> _pins = new();
     private readonly List<OcrTextForm> _ocrForms = new();
@@ -48,6 +49,17 @@ internal sealed class GGCopyContext : ApplicationContext
             _tray.Dispose();
         };
 
+        // A second launch asks us to come forward instead of spawning a duplicate tray icon.
+        InstanceSignaler.Activated += () => Ui.Post(() =>
+        {
+            try
+            {
+                GGLog.Write("activated by a second instance");
+                if (_settingsForm == null) ShowSettings(); else _settingsForm.Activate();
+            }
+            catch (Exception ex) { GGLog.Write("activate failed: " + ex.Message); }
+        });
+
         GGLog.Write($"launched ocr={OcrEngine.IsAvailable} langs={OcrEngine.DescribeLanguages()}");
         if (!_settings.FirstRunDone)
         {
@@ -64,6 +76,13 @@ internal sealed class GGCopyContext : ApplicationContext
 
     private NotifyIcon CreateTray()
     {
+        // If this ever fires twice we would get two identical icons in the tray — exactly the
+        // "more than one icon" bug. Fail loudly in the log and reuse the existing one.
+        if (Interlocked.Exchange(ref _trayCreated, 1) == 1 && _tray != null)
+        {
+            GGLog.Write("tray: CreateTray called twice; reusing existing icon");
+            return _tray;
+        }
         var icon = new NotifyIcon
         {
             Icon = TrayIconFactory.Create(),
@@ -144,7 +163,12 @@ internal sealed class GGCopyContext : ApplicationContext
         _capturing = true;
         try
         {
-            if (_overlay != null) { _overlay.Close(); _overlay = null; }
+            if (_overlay != null)
+            {
+                var old = _overlay;
+                _overlay = null;
+                try { old.Close(); } catch { }
+            }
 
             ScreenCaptureResult cap;
             try
@@ -172,18 +196,42 @@ internal sealed class GGCopyContext : ApplicationContext
         {
             BrowseHistoryRequested = BrowsePinHistory
         };
-        overlay.FormClosed += (_, _) => { if (ReferenceEquals(_overlay, overlay)) _overlay = null; };
+        overlay.FormClosed += (_, _) =>
+        {
+            if (ReferenceEquals(_overlay, overlay)) _overlay = null;
+            try { overlay.Dispose(); } catch { }
+            WindowDetector.InvalidateCache();
+        };
         _overlay = overlay;
         overlay.Show();
-        overlay.Activate();
+        Foreground.Force(overlay);
         GGLog.Write("overlay shown");
+    }
+
+    /// <summary>
+    /// Reclaim the large bitmaps released when an overlay/pin closes. Bitmaps carry finalizers,
+    /// so without an explicit collect each capture ratchets working set up by several MB.
+    /// </summary>
+    private static void CollectCaptureGarbage()
+    {
+        // Run on a background thread: GC.Collect blocks, and this is called from UI paths.
+        Task.Run(() =>
+        {
+            try { GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false); }
+            catch { /* never let cleanup crash the app */ }
+        });
     }
 
     private void DismissOverlay()
     {
         var o = _overlay;
         _overlay = null;
-        try { o?.Close(); } catch { }
+        if (o != null)
+        {
+            try { o.Close(); } catch { }
+            try { o.Dispose(); } catch { }
+        }
+        CollectCaptureGarbage();
     }
 
     private void FinishCapture(CaptureResult result)
@@ -237,6 +285,7 @@ internal sealed class GGCopyContext : ApplicationContext
         finally
         {
             foreach (var p in _pins) p.BringToFrontAndActivate();
+            CollectCaptureGarbage();
         }
     }
 

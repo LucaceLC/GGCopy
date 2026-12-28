@@ -89,11 +89,17 @@ internal sealed partial class OverlayForm : Form
 
         Load += (_, _) =>
         {
-            // Keep the overlay on top of the taskbar too.
+            // Keep the overlay on top of the taskbar and make sure it owns keyboard focus,
+            // otherwise Enter/Esc/arrow keys go to whatever was focused before.
             TopMost = true;
-            Activate();
+            Foreground.Force(this);
+            _canvas.Focus();
         };
-        FormClosing += (_, _) => _magnifier?.Close();
+        FormClosed += (_, _) =>
+        {
+            try { _magnifier?.Close(); } catch { }
+            _capture.Dispose();   // free the full-screen bitmap as soon as the overlay goes away
+        };
     }
 
     protected override bool ShowWithoutActivation => false;
@@ -185,9 +191,13 @@ internal sealed partial class OverlayForm : Form
             else
             {
                 var r = SelectionToScreen(_selection);
-                var outside = new Region(new Rectangle(0, 0, _capture.PixelWidth, _capture.PixelHeight));
-                outside.Exclude(r);
-                g.FillRegion(dim, outside);
+                // Fill the four bands around the selection instead of allocating a Region:
+                // Region owns a GDI handle and leaking one per Paint frame exhausts the quota.
+                var full = new Rectangle(0, 0, _capture.PixelWidth, _capture.PixelHeight);
+                g.FillRectangle(dim, full.X, full.Y, full.Width, Math.Max(0, r.Top - full.Top));                        // top
+                g.FillRectangle(dim, full.X, r.Bottom, full.Width, Math.Max(0, full.Bottom - r.Bottom));                // bottom
+                g.FillRectangle(dim, full.X, r.Top, Math.Max(0, r.Left - full.X), r.Height);                           // left
+                g.FillRectangle(dim, r.Right, r.Top, Math.Max(0, full.Right - r.Right), r.Height);                     // right
             }
         }
 
@@ -257,7 +267,20 @@ internal sealed partial class OverlayForm : Form
         LayoutChrome();
     }
 
+    // Guards against re-entrant layout: assigning Bounds raises SizeChanged/LocationChanged,
+    // which used to walk straight back into layout and recurse until the stack blew.
+    private bool _inLayout;
+    private bool _inPropLayout;
+
     private void LayoutChrome()
+    {
+        if (_inLayout || _closed || IsDisposed) return;
+        _inLayout = true;
+        try { LayoutChromeCore(); }
+        finally { _inLayout = false; }
+    }
+
+    private void LayoutChromeCore()
     {
         if (_selection.IsEmpty)
         {
@@ -284,29 +307,49 @@ internal sealed partial class OverlayForm : Form
         if (y + tbSize.Height > DesktopHeight - 4) y = (int)_selection.Y - tbSize.Height - 8;
         var x = (int)(_selection.X + _selection.Width) - tbSize.Width;
         x = Math.Max(4, Math.Min(x, (int)DesktopWidth - tbSize.Width - 4));
-        _toolbar.Bounds = new Rectangle(x, Math.Max(4, y), tbSize.Width, tbSize.Height);
+        var target = new Rectangle(x, Math.Max(4, y), tbSize.Width, tbSize.Height);
+        if (_toolbar.Bounds != target) _toolbar.Bounds = target;
         _toolbar.Show();
         _toolbar.BringToFront();
         LayoutPropBar();
-        GGLog.Write($"toolbar laid out at ({x},{y}) size={tbSize.Width}x{tbSize.Height}");
     }
 
     private void LayoutPropBar()
     {
-        if (_propBar == null || _toolbar == null) return;
-        var gap = 5;
-        var w = _propBar.Width;
-        var y = _toolbar.Bottom + gap;
-        if (y + _propBar.Height > DesktopHeight - 4) y = _toolbar.Top - _propBar.Height - gap;
-        var x = Math.Max(4, Math.Min(_toolbar.Left, (int)DesktopWidth - w - 4));
-        _propBar.Bounds = new Rectangle(x, Math.Max(4, y), _propBar.Width, _propBar.Height);
+        if (_propBar == null || _toolbar == null || _inPropLayout || _closed || IsDisposed) return;
+        _inPropLayout = true;
+        try
+        {
+            var gap = 5;
+            var w = _propBar.Width;
+            var y = _toolbar.Bottom + gap;
+            if (y + _propBar.Height > DesktopHeight - 4) y = _toolbar.Top - _propBar.Height - gap;
+            var x = Math.Max(4, Math.Min(_toolbar.Left, (int)DesktopWidth - w - 4));
+            var target = new Rectangle(x, Math.Max(4, y), _propBar.Width, _propBar.Height);
+            // Reassigning Bounds on every mouse move cascades layout through every child control.
+            if (_propBar.Bounds != target) _propBar.Bounds = target;
+        }
+        finally { _inPropLayout = false; }
     }
 
     // ----- Property bar ----------------------------------------------------------
 
     private void ShowPropBar(ToolKind kind)
     {
-        _propBar?.Hide();
+        // Reuse the bar when the tool layout is unchanged; otherwise dispose the old one first.
+        // The previous code only hid it, so every tool switch leaked a live ToolPropertyBar under
+        // the canvas — dozens of controls later the recursive layout blew the stack (0xC00000FD).
+        if (_propBar != null)
+        {
+            if (_propBar.Tool == kind)
+            {
+                _propBar.Show();
+                _propBar.BringToFront();
+                LayoutPropBar();
+                return;
+            }
+            HidePropBar();
+        }
         var bar = new ToolPropertyBar(this, _settings, kind);
         _canvas.Controls.Add(bar);
         _propBar = bar;
@@ -452,8 +495,9 @@ internal sealed partial class OverlayForm : Form
     internal void MouseMovedTo(double x, double y)
     {
         if (_closed || IsDisposed) return;
+        if (Math.Abs(x - _mouseX) < 0.5 && Math.Abs(y - _mouseY) < 0.5) return;   // same point, nothing to do
         _mouseX = x; _mouseY = y;
-        _hoverCandidate = _settings.DetectWindows ? WindowDetector.At(x, y) : null;
+        _hoverCandidate = _settings.DetectWindows ? WindowDetector.At(x, y) : null;   // uses a short-lived cache
         if (!_selection.IsEmpty)
         {
             var h = SelectionMath.HitTest(x, y, _selection);

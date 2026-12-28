@@ -13,6 +13,9 @@ internal sealed class ToolPropertyBar : Control
     private readonly OverlayForm _controller;
     private readonly AppSettings _settings;
     private readonly ToolKind _tool;
+
+    /// <summary>The tool this property bar was built for (used to decide whether it can be reused).</summary>
+    public ToolKind Tool => _tool;
     private readonly List<(double Width, Rectangle Rect)> _strokeButtons = new();
     private readonly List<(AnnotationColor Color, Rectangle Rect)> _swatches = new();
     private Rectangle? _fillRect;
@@ -29,8 +32,15 @@ internal sealed class ToolPropertyBar : Control
         BackColor = Color.FromArgb(243, 247, 250);
         Height = 52;
         Cursor = Cursors.Hand;
-        LayoutItems();
-        Width = ComputeWidth();
+        // Suspend layout while sizing: assigning Width raises SizeChanged, which otherwise
+        // triggers a parent layout pass during construction.
+        SuspendLayout();
+        try
+        {
+            LayoutItems();
+            Width = ComputeWidth();
+        }
+        finally { ResumeLayout(false); }
     }
 
     private int ComputeWidth()
@@ -165,5 +175,11 @@ internal sealed class ToolPropertyBar : Control
         if (tip == null)
             foreach (var (_, r) in _swatches) if (r.Contains(e.Location)) { tip = "颜色"; break; }
         _tips.SetToolTip(this, tip ?? "");
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _tips?.Dispose();
+        base.Dispose(disposing);
     }
 }

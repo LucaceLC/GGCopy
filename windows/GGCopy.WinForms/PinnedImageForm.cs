@@ -60,7 +60,15 @@ internal sealed class PinnedImageForm : Form
         // forms without a DWM frame, so the content paints its own 1px edge highlight instead).
         SetStyle(ControlStyles.ResizeRedraw, true);
 
-        FormClosed += (_, _) => PinClosed?.Invoke(this);
+        FormClosed += (_, _) =>
+        {
+            try { PinClosed?.Invoke(this); } finally
+            {
+                // Free the image + edit history so a closed pin does not keep MBs alive.
+                _content.DisposeImage();
+                EditHistory.Reset();
+            }
+        };
         Deactivate += (_, _) => { if (IsEditing) { /* keep editing state; toolbar stays */ } };
     }
 

@@ -59,3 +59,57 @@ using (var bm16 = ico16.ToBitmap())
 
 sheet.Save(outPath, ImageFormat.Png);
 Console.WriteLine("QA sheet: " + outPath);
+
+// ---- pin glyph colour check ----------------------------------------------------------
+// Inlines the geometry of ToolIcons.DrawPin (CaptureToolbar) and measures the ink colour.
+var pinPng = Path.Combine(Path.GetDirectoryName(outPath) ?? ".", "pin-glyph.png");
+using (var pb = new Bitmap(96, 96, PixelFormat.Format32bppPArgb))
+using (var pg = Graphics.FromImage(pb))
+{
+    pg.SmoothingMode = SmoothingMode.AntiAlias;
+    pg.Clear(Color.FromArgb(245, 247, 250));   // toolbar background
+    var color = Color.FromArgb(24, 24, 24);
+    var box = new Rectangle(0, 0, 96, 96);
+    using (var pen = new Pen(color, 1.5f * 3f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+    using (var b = new SolidBrush(color))
+    {
+        var cx = box.X + box.Width / 2f;
+        var cy = box.Y + box.Height / 2f;
+        var s = Math.Min(box.Width, box.Height) / 2f - 3f * 3f;
+        var headR = s * 0.62f;
+        var headY = cy - s * 0.55f;
+        pg.FillEllipse(b, cx - headR, headY - headR * 0.62f, headR * 2, headR * 1.24f);
+        var topHalf = s * 0.40f;
+        var botHalf = s * 0.10f;
+        var bodyTop = headY + headR * 0.30f;
+        var bodyBot = cy + s * 0.42f;
+        using (var body = new GraphicsPath())
+        {
+            body.AddPolygon(new[]
+            {
+                new PointF(cx - topHalf, bodyTop), new PointF(cx + topHalf, bodyTop),
+                new PointF(cx + botHalf, bodyBot), new PointF(cx - botHalf, bodyBot)
+            });
+            body.CloseFigure();
+            pg.FillPath(b, body);
+        }
+        pg.DrawLine(pen, cx, bodyBot - 0.5f, cx, cy + s * 0.98f);
+    }
+    pb.Save(pinPng, ImageFormat.Png);
+}
+
+int dark = 0;
+long rr = 0, gg = 0, bb = 0;
+using (var chk = new Bitmap(pinPng))
+{
+    for (var y = 0; y < chk.Height; y++)
+    for (var x = 0; x < chk.Width; x++)
+    {
+        var c = chk.GetPixel(x, y);
+        if (c.R < 100 && c.G < 100 && c.B < 100) { dark++; rr += c.R; gg += c.G; bb += c.B; }
+    }
+}
+var denom = Math.Max(1, dark);
+Console.WriteLine("pin ink px: " + dark);
+Console.WriteLine("pin avg RGB: " + (rr / denom) + "," + (gg / denom) + "," + (bb / denom));
+Console.WriteLine("neutral black: " + (Math.Abs(rr - bb) / denom < 6));

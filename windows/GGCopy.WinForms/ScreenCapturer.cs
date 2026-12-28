@@ -6,7 +6,7 @@ using GGCopy.Core;
 namespace GGCopy;
 
 /// <summary>Result of capturing the whole virtual desktop (all monitors stitched, pixel-accurate).</summary>
-public sealed class ScreenCaptureResult
+public sealed class ScreenCaptureResult : IDisposable
 {
     public required Bitmap Bitmap { get; init; }
     public required int PixelWidth { get; init; }
@@ -14,6 +14,10 @@ public sealed class ScreenCaptureResult
     /// <summary>Virtual desktop origin in physical pixels (negative for monitors left/above primary).</summary>
     public required int OriginX { get; init; }
     public required int OriginY { get; init; }
+
+    /// <summary>Release the full-desktop bitmap (≈15 MB at 2560x1440). The overlay owns this and
+    /// disposes it when it closes; without this every capture leaked a large GDI+ bitmap.</summary>
+    public void Dispose() => Bitmap.Dispose();
 
     public Rectangle ToCropRect(double x, double y, double width, double height)
     {
@@ -131,7 +135,30 @@ internal static class ScreenCapturer
 /// <summary>Enumerates top-level visible windows for click-to-select and edge snapping.</summary>
 internal static class WindowDetector
 {
+    // EnumWindows + GetWindowRect for every top-level window is far too expensive to run on each
+    // mouse-move (the overlay asks for the hovered window constantly). Cache the result briefly.
+    private static readonly object Gate = new();
+    private static List<WindowCandidate>? _cache;
+    private static DateTime _cacheAt = DateTime.MinValue;
+    private static readonly TimeSpan CacheLifetime = TimeSpan.FromMilliseconds(120);
+
+    public static void InvalidateCache()
+    {
+        lock (Gate) { _cache = null; _cacheAt = DateTime.MinValue; }
+    }
+
     public static List<WindowCandidate> GetCandidates()
+    {
+        lock (Gate)
+        {
+            if (_cache != null && DateTime.UtcNow - _cacheAt < CacheLifetime) return _cache;
+        }
+        var fresh = Enumerate();
+        lock (Gate) { _cache = fresh; _cacheAt = DateTime.UtcNow; }
+        return fresh;
+    }
+
+    private static List<WindowCandidate> Enumerate()
     {
         var list = new List<WindowCandidate>();
         var self = System.Diagnostics.Process.GetCurrentProcess().Id;

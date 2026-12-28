@@ -85,6 +85,27 @@ internal static partial class Native
     [DllImport("user32.dll")]
     public static extern bool AllowSetForegroundWindow(IntPtr dwProcessId);
 
+    // Foreground/focus plumbing: a background process cannot normally take the foreground,
+    // so a freshly shown overlay may end up without keyboard focus (Enter/Esc go elsewhere).
+    [DllImport("user32.dll")]
+    public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("user32.dll")]
+    public static extern bool BringWindowToTop(IntPtr hWnd);
+
+    // Foreground/focus plumbing. A background process cannot normally steal the foreground, so a
+    // freshly shown overlay may end up without keyboard focus (Enter/Esc would go elsewhere).
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
     [DllImport("user32.dll")]
     public static extern IntPtr SetFocus(IntPtr hWnd);
 

@@ -235,4 +235,10 @@ internal sealed class PinEditToolbar : Control
             foreach (var (_, r) in _swatches) if (r.Contains(e.Location)) { tip = "颜色"; break; }
         _tips.SetToolTip(this, tip ?? "");
     }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _tips?.Dispose();
+        base.Dispose(disposing);
+    }
 }

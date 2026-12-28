@@ -108,7 +108,8 @@ internal static class ToolIcons
         g.DrawArc(pen, cx - r, cy - r, r * 2, r * 2, 200, 250);
         var angle = 200 + 250;
         var tip = new PointF(cx + r * MathF.Cos(angle * MathF.PI / 180f), cy + r * MathF.Sin(angle * MathF.PI / 180f));
-        g.FillPolygon(new SolidBrush(color), new[] { tip, new PointF(tip.X - 4, tip.Y - 1), new PointF(tip.X - 1, tip.Y - 5) });
+        using var headBrush = new SolidBrush(color);
+        g.FillPolygon(headBrush, new[] { tip, new PointF(tip.X - 4, tip.Y - 1), new PointF(tip.X - 1, tip.Y - 5) });
     }
 
     public static void DrawRedo(Graphics g, Rectangle box, Color color)
@@ -121,15 +122,38 @@ internal static class ToolIcons
         g.Restore(state);
     }
 
+    /// <summary>Black pushpin (macOS `pin` SF Symbol): round cap, flared body, thin needle.</summary>
     public static void DrawPin(Graphics g, Rectangle box, Color color)
     {
-        using var pen = new Pen(color, 1.6f);
+        using var pen = new Pen(color, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         using var b = new SolidBrush(color);
-        var cx = box.X + box.Width / 2f; var cy = box.Y + box.Height / 2f; var s = Math.Min(box.Width, box.Height) / 2f - 3f;
-        // Pushpin: round head, neck, needle
-        g.FillEllipse(b, cx - s * 0.5f, cy - s, s, s);
-        g.FillRectangle(b, cx - s * 0.15f, cy - s * 0.1f, s * 0.3f, s * 0.6f);
-        g.DrawLine(pen, cx, cy + s * 0.5f, cx, cy + s);
+        var cx = box.X + box.Width / 2f;
+        var cy = box.Y + box.Height / 2f;
+        var s = Math.Min(box.Width, box.Height) / 2f - 3f;
+        var headR = s * 0.62f;
+        var headY = cy - s * 0.55f;
+
+        // Cap (slightly wider than the body, like a real pushpin)
+        g.FillEllipse(b, cx - headR, headY - headR * 0.62f, headR * 2, headR * 1.24f);
+        // Body: a tapered trapezoid from under the cap down to the needle
+        var topHalf = s * 0.40f;
+        var botHalf = s * 0.10f;
+        var bodyTop = headY + headR * 0.30f;
+        var bodyBot = cy + s * 0.42f;
+        using (var body = new GraphicsPath())
+        {
+            body.AddPolygon(new[]
+            {
+                new PointF(cx - topHalf, bodyTop),
+                new PointF(cx + topHalf, bodyTop),
+                new PointF(cx + botHalf, bodyBot),
+                new PointF(cx - botHalf, bodyBot),
+            });
+            body.CloseFigure();
+            g.FillPath(b, body);
+        }
+        // Needle
+        g.DrawLine(pen, cx, bodyBot - 0.5f, cx, cy + s * 0.98f);
     }
 
     public static void DrawOcr(Graphics g, Rectangle box, Color color)
@@ -175,6 +199,8 @@ internal sealed class CaptureToolbar : Control
     private readonly List<(string Key, Rectangle Rect, string Tip)> _buttons = new();
     private readonly Color _ink = Color.FromArgb(40, 40, 40);
     private readonly Color _accent = Color.FromArgb(0, 122, 255);
+    /// <summary>Pin icon colour: solid black, matching the macOS `pin` glyph.</summary>
+    private static readonly Color PinColor = Color.FromArgb(24, 24, 24);
 
     public Size RequiredSize { get; }
 
@@ -200,7 +226,7 @@ internal sealed class CaptureToolbar : Control
         AddText("↷", "重做 Ctrl+Shift+Z", ref x, 30, _ink);
         x += 1 + 8;
         AddText("✕", "取消 Esc", ref x, 28, Color.FromArgb(255, 59, 48));
-        AddIcon("pin", "贴图（直接钉到桌面）", ref x, Color.FromArgb(115, 56, 0));
+        AddIcon("pin", "贴图（直接钉到桌面）", ref x, PinColor);
         AddIcon("ocr", "OCR 提取文字（复制）", ref x, _accent);
         AddText("保存", "另存为文件", ref x, 34, _accent);
         AddText("复制", "复制到剪贴板 Enter", ref x, 34, Color.FromArgb(52, 199, 89));
@@ -259,7 +285,7 @@ internal sealed class CaptureToolbar : Control
                 }
                 ToolIcons.Draw(g, kind, rect, selected ? _accent : _ink);
             }
-            else if (key == "icon:pin") ToolIcons.DrawPin(g, rect, Color.FromArgb(115, 56, 0));
+            else if (key == "icon:pin") ToolIcons.DrawPin(g, rect, PinColor);
             else if (key == "icon:ocr") ToolIcons.DrawOcr(g, rect, _accent);
             else
             {
@@ -282,13 +308,22 @@ internal sealed class CaptureToolbar : Control
         }
     }
 
+    private ToolTip? _tips;
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        // Reuse one ToolTip: constructing one per mouse move leaked a native tooltip window each time.
+        _tips ??= new ToolTip { ShowAlways = true };
         var tip = _buttons.FirstOrDefault(b => b.Rect.Contains(e.Location)).Tip;
-        var tt = new ToolTip { ShowAlways = true };
-        tt.SetToolTip(this, tip ?? "");
+        _tips.SetToolTip(this, tip ?? "");
         Invalidate();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _tips?.Dispose();
+        base.Dispose(disposing);
     }
 
     protected override void OnMouseLeave(EventArgs e)

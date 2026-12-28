@@ -11,9 +11,14 @@ internal static class Program
         _mutex = new Mutex(true, "Global\\GGCopy_SingleInstance_{7D3E9B0A-5C6F-4B2E-9A1D-0C2E4F6A8B9C}", out var created);
         if (!created)
         {
-            GGCopy.Core.GGLog.Write("second instance; exiting");
+            // Another copy is already running (e.g. launched from a different install path, or the
+            // user double-clicked again). Bringing that one forward is far more useful than
+            // silently doing nothing — and it guarantees exactly ONE tray icon.
+            GGCopy.Core.GGLog.Write("second instance; activating the running one");
+            InstanceSignaler.ActivateExisting();
             return;
         }
+        InstanceSignaler.CreateListener();
 
         // Route every unhandled exception to the log so crashes are diagnosable without a debugger.
         Application.ThreadException += (_, e) => GGCopy.Core.GGLog.Write("UNHANDLED (ui): " + e.Exception);
