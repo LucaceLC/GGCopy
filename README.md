@@ -20,7 +20,7 @@
 
 ### 方式一:从 Release 下载(推荐)
 
-前往 [Releases](https://github.com/LucaceLC/GGCopy/releases) 下载最新 `GGCopy-x.x.x.zip`,解压后把 `GGCopy.app` 拖到 `/Applications`。
+前往 [Releases](https://github.com/LucaceLC/GGCopy/releases) 下载最新 `GGCopy-x.x.x-macos-x64.pkg` 并安装(当前提供 Intel x64 包,Apple Silicon 可通过 Rosetta 运行;后续可补 arm64 包)。未做 Developer ID 公证,首次打开如被 Gatekeeper 拦截,请在系统设置中允许。
 
 首次使用需授权「屏幕录制」权限(系统会自动弹窗引导)。
 
