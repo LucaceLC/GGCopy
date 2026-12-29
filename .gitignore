@@ -12,3 +12,6 @@ publish/
 *.user
 *.suo
 .vs/
+
+# Release packages (uploaded as GitHub Release assets, not committed)
+dist/

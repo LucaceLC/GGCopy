@@ -120,6 +120,19 @@ internal sealed partial class OverlayForm : Form
     public bool HasSelection => !_selection.IsEmpty;
     public SelectionRect SelectedRect => _selection;
 
+    /// <summary>
+    /// Double-click inside the selection = copy it. Gives a keyboard-free path to confirm,
+    /// which also helps when a third-party keyboard hook swallows synthetic input.
+    /// </summary>
+    public void ConfirmFromDoubleClick(double x, double y)
+    {
+        if (_closed || IsDisposed) return;
+        if (_selection.IsEmpty) return;
+        if (!_selection.Contains(x, y)) return;
+        GGLog.Write("overlay confirm (double-click)");
+        Confirm(copy: true);
+    }
+
     public void SelectAll()
     {
         _selection = new SelectionRect(0, 0, DesktopWidth, DesktopHeight);

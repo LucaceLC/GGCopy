@@ -36,7 +36,7 @@ Windows defaults follow the Snipaste convention (F1 / F3); the remaining actions
 | 进入/完成贴图编辑 | `Space` | toolbar embedded below the pin |
 | 取消编辑 / 关闭贴图 | `Esc` | editing / not editing |
 | 撤销 / 重做 | `Ctrl+Z` / `Ctrl+Shift+Z` | while editing |
-| 复制选区 | `Enter` or `Ctrl+C` | |
+| 复制选区 | `Enter` / `Ctrl+C` / **双击选区** | double-click works even if a keyboard hook swallows input |
 | 保存选区 | `Ctrl+S` | |
 | 全选 | `Ctrl+A` | |
 | 工具 1-9 | `1`…`9` | rect … highlight |

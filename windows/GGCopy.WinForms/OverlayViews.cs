@@ -57,6 +57,14 @@ internal sealed class OverlayCanvas : Control
         if (_owner.HandleKeyDown(e)) { e.Handled = true; return; }
         base.OnKeyDown(e);
     }
+
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        // Keyboard-free confirmation: double-click inside the selection to copy it.
+        if (e.Button == MouseButtons.Left) _owner.ConfirmFromDoubleClick(e.X, e.Y);
+    }
+
 }
 
 /// <summary>Small monospace size/position readout above the selection.</summary>
